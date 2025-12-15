@@ -15,9 +15,9 @@ import matplotlib.pyplot as plt
 
 def load_data():
     """Load data from the CSV files referundum/regions/departments."""
-    referendum = pd.DataFrame({})
-    regions = pd.DataFrame({})
-    departments = pd.DataFrame({})
+    referendum = pd.read_csv("data/referendum.csv", sep=";")
+    regions = pd.read_csv("data/regions.csv", sep=",")
+    departments = pd.read_csv("data/departments.csv", sep=",")
 
     return referendum, regions, departments
 
@@ -28,8 +28,12 @@ def merge_regions_and_departments(regions, departments):
     The columns in the final DataFrame should be:
     ['code_reg', 'name_reg', 'code_dep', 'name_dep']
     """
-
-    return pd.DataFrame({})
+    merged = pd.merge(regions[["code", "name"]],
+                      departments[["code", "name", "region_code"]],
+                      left_on="code", right_on="region_code",
+                      suffixes=('_reg', '_dep'))
+    dropped = merged.drop("region_code", axis=1)
+    return dropped
 
 
 def merge_referendum_and_areas(referendum, regions_and_departments):
@@ -41,8 +45,12 @@ def merge_referendum_and_areas(referendum, regions_and_departments):
     DOM-TOM-COM departments are departements that are remote from metropolitan
     France, like Guadaloupe, Reunion, or Tahiti.
     """
-
-    return pd.DataFrame({})
+    referendum["Department code"] = referendum["Department code"].str.zfill(2)
+    merged = pd.merge(referendum, regions_and_departments,
+                      left_on="Department code", right_on="code_dep")
+    dropped = merged.drop(
+        merged[merged['Department code'].str.contains('Z')].index)
+    return dropped
 
 
 def compute_referendum_result_by_regions(referendum_and_areas):
@@ -51,8 +59,15 @@ def compute_referendum_result_by_regions(referendum_and_areas):
     The return DataFrame should be indexed by `code_reg` and have columns:
     ['name_reg', 'Registered', 'Abstentions', 'Null', 'Choice A', 'Choice B']
     """
-
-    return pd.DataFrame({})
+    counts = referendum_and_areas.groupby('code_reg').agg({
+        'name_reg': 'first',
+        'Registered': 'sum',
+        'Abstentions': 'sum',
+        'Null': 'sum',
+        'Choice A': 'sum',
+        'Choice B': 'sum'
+    })
+    return counts
 
 
 def plot_referendum_map(referendum_result_by_regions):
@@ -64,8 +79,13 @@ def plot_referendum_map(referendum_result_by_regions):
       should display the rate of 'Choice A' over all expressed ballots.
     * Return a gpd.GeoDataFrame with a column 'ratio' containing the results.
     """
-
-    return gpd.GeoDataFrame({})
+    geo_data = gpd.read_file("data/regions.geojson")
+    merged = pd.merge(geo_data, referendum_result_by_regions,
+                      left_on="code", right_on="code_reg")
+    merged['ratio'] = merged['Choice A'] / (merged['Choice A']
+                                            + merged['Choice B'])
+    merged.plot(column='ratio', legend=True, cmap='OrRd', edgecolor='black')
+    return merged
 
 
 if __name__ == "__main__":
